@@ -1,0 +1,144 @@
+#!/usr/bin/env expect
+#
+# Logs into a Cisco IOS XE device, applies a harmless dummy config change,
+# and captures the output of "show running-config".
+
+set timeout 180
+log_user 1
+
+proc fail {message} {
+  puts stderr $message
+  exit 1
+}
+
+if {$argc != 5} {
+  fail "Usage: sandbox_session.expect <host> <user> <pass> <raw_capture> <dummy_cmd>"
+}
+
+set host [lindex $argv 0]
+set user [lindex $argv 1]
+set pass [lindex $argv 2]
+set raw_capture [lindex $argv 3]
+set dummy_cmd [lindex $argv 4]
+
+set exec_prompt {(?m)^.*#\s*$}
+set user_prompt {(?m)^.*>\s*$}
+set config_prompt {(?m)^.*\(config[^\)]*\)#\s*$}
+
+log_file -noappend $raw_capture
+
+spawn ssh -tt \
+  -o StrictHostKeyChecking=no \
+  -o UserKnownHostsFile=/dev/null \
+  -o PubkeyAuthentication=no \
+  -o PreferredAuthentications=password,keyboard-interactive \
+  -o ConnectTimeout=20 \
+  $user@$host
+
+set at_exec_prompt 0
+set at_user_prompt 0
+
+while {1} {
+  expect {
+    -re {(?i)yes/no} {
+      send "yes\r"
+      exp_continue
+    }
+    -re {(?i)(username|login as)[: ]*$} {
+      send "$user\r"
+      exp_continue
+    }
+    -re {(?i).+password[: ]*$} {
+      send "$pass\r"
+      exp_continue
+    }
+    -re $exec_prompt {
+      set at_exec_prompt 1
+      break
+    }
+    -re $user_prompt {
+      set at_user_prompt 1
+      break
+    }
+    -re {(?i)permission denied|authentication failed|access denied} {
+      fail "Authentication failed."
+    }
+    timeout {
+      fail "Timed out during SSH login."
+    }
+    eof {
+      fail "SSH session closed during login."
+    }
+  }
+}
+
+if {$at_user_prompt} {
+  send "enable\r"
+  expect {
+    -re {(?i).+password[: ]*$} {
+      send "$pass\r"
+      exp_continue
+    }
+    -re $exec_prompt {}
+    -re {(?i)% ?invalid|access denied|authentication failed} {
+      fail "Failed to enter enable mode."
+    }
+    timeout {
+      fail "Timed out entering enable mode."
+    }
+    eof {
+      fail "SSH session closed while entering enable mode."
+    }
+  }
+}
+
+send "terminal length 0\r"
+expect {
+  -re $exec_prompt {}
+  timeout {
+    fail "No prompt after 'terminal length 0'."
+  }
+}
+
+send "terminal width 512\r"
+expect {
+  -re $exec_prompt {}
+  timeout {
+    fail "No prompt after 'terminal width 512'."
+  }
+}
+
+send "configure terminal\r"
+expect {
+  -re $config_prompt {}
+  timeout {
+    fail "No config prompt after 'configure terminal'."
+  }
+}
+
+send "$dummy_cmd\r"
+expect {
+  -re $config_prompt {}
+  timeout {
+    fail "No config prompt after dummy config change."
+  }
+}
+
+send "end\r"
+expect {
+  -re $exec_prompt {}
+  timeout {
+    fail "No exec prompt after 'end'."
+  }
+}
+
+send "show running-config\r"
+expect {
+  -re $exec_prompt {}
+  timeout {
+    fail "Timed out waiting for 'show running-config' to complete."
+  }
+}
+
+send "exit\r"
+expect eof
