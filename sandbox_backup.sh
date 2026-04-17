@@ -12,7 +12,7 @@ readonly EXPECT_SCRIPT="$SCRIPT_DIR/sandbox_session.expect"
 
 readonly SANDBOX_HOST='devnetsandboxiosxec9k.cisco.com'
 readonly SANDBOX_USER='alexharv074'
-readonly SANDBOX_PASS='_43N4bE7wo_rqBXK'
+readonly SANDBOX_PASS='10EM-wt4we-DBr'
 
 readonly DEVICE_NAME='catalyst9000-always-on'
 readonly CONFIG_PATH="$SCRIPT_DIR/$DEVICE_NAME.cfg"
